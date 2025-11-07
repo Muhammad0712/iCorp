@@ -4,56 +4,67 @@ import axios from "axios";
 const app = express();
 app.use(express.json());
 
-// 🔹 1. POST orqali test API'ga so‘rov yuboramiz
+let storedPart1 = null;
+let pendingPart2 = null;
+
 app.post("/start", async (req, res) => {
   try {
     const { msg, url } = req.body;
-
-    // 1. POST to API
-    const postResponse = await axios.post("https://test.icorp.uz/interview.php", {
+    const response = await axios.post("https://test.icorp.uz/interview.php", {
       msg,
       url
     });
 
-    const part1 = postResponse.data.code || postResponse.data; // birinchi qism
+    const part1 = response.data.part1 || response.data.code || response.data;
     console.log("1-qism keldi:", part1);
+    storedPart1 = part1;
+    if (pendingPart2) {
+      const fullCode = storedPart1 + pendingPart2;
+      console.log("🧩 To‘liq kod:", fullCode);
 
-    res.json({
-      message: "POST yuborildi. Endi ikkinchi qismni kutyapmiz.",
-      part1
-    });
+      const getResponse = await axios.get(
+        `https://test.icorp.uz/interview.php?code=${fullCode}`
+      );
+      console.log("✅ Yakuniy javob:", getResponse.data);
+      pendingPart2 = null;
+    }
+    res.json({ message: "1-qism keldi ✅", part1 });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Xato yuz berdi" });
+    console.error("Xato:", error.message);
+    res.status(500).json({ error: "Xato (start)" });
   }
 });
 
-let storedPart1 = "";
-app.post("/callback", async (req, res) => {
+app.all("/callback", async (req, res) => {
   try {
-    const { codePart2 } = req.body;
-
+    const codePart2 = req.body?.part2 || req.query?.part2;
     console.log("2-qism keldi:", codePart2);
-    
+
+    if (!storedPart1) {
+      console.log("1-qism hali kelmadi — 2-qismni vaqtincha saqlayapmiz");
+      pendingPart2 = codePart2;
+      return res.send("2-qism vaqtincha saqlandi");
+    }
+
     const fullCode = storedPart1 + codePart2;
+    console.log("🧩 To‘liq kod:", fullCode);
 
     const getResponse = await axios.get(
       `https://test.icorp.uz/interview.php?code=${fullCode}`
     );
-
-    console.log("Natija:", getResponse.data);
+    console.log("Yakuniy javob:", getResponse.data);
 
     res.json({
-      message: "Tugadi ✅",
+      message: "Tugadi",
       fullCode,
       finalMessage: getResponse.data
     });
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Callbackda xato yuz berdi" });
+    console.error("Xato:", error.message);
+    res.status(500).json({ error: "Xato" });
   }
 });
 
 app.listen(3000, () => {
-  console.log("🚀 Server ishlamoqda: http://localhost:3000");
+  console.log("🚀 Server ishga tushdi: http://localhost:3000");
 });
